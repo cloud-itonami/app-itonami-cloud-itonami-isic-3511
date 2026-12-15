@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-3511
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.smrgenerationoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-3511")
+  (:iri-base "https://itonami.cloud/ns/smr-generation-operations#")
+
+  (class :smr-generation-operations/SmrAdvisoryIntake
+    (:extends [:kotoba/Resource])
+    (:implements [:smr-generation-operations/DomainGovernedArtifact])
+    (:primary-key :smr-generation-operations/entityId)
+    (:required [:smr-generation-operations/entityId :smr-generation-operations/submissionTimestamp :smr-generation-operations/requestCategory :smr-generation-operations/operatorFacilityId :smr-generation-operations/urgencyLevel :smr-generation-operations/isEscalated])
+    (:invariant "An advisory intake must reference a registered SmrOperatorFacility and cannot be created with urgencyLevel outside 1–5.")
+    (:meaning "governed-artifact"))
+
+  (class :smr-generation-operations/SmrGovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:smr-generation-operations/DomainGovernedArtifact])
+    (:primary-key :smr-generation-operations/entityId)
+    (:required [:smr-generation-operations/entityId :smr-generation-operations/decisionTimestamp :smr-generation-operations/decisionOutcome :smr-generation-operations/governorRationale :smr-generation-operations/confidenceScore :smr-generation-operations/requiresHumanApproval])
+    (:invariant "A governor decision must link to exactly one SmrAdvisoryIntake and must have confidenceScore in [0.0, 1.0]; decisions with requiresHumanAppr")
+    (:meaning "governed-artifact"))
+
+  (class :smr-generation-operations/SmrAuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:smr-generation-operations/DomainGovernedArtifact])
+    (:primary-key :smr-generation-operations/entityId)
+    (:required [:smr-generation-operations/entityId :smr-generation-operations/entryTimestamp :smr-generation-operations/phaseName :smr-generation-operations/actorIdentity :smr-generation-operations/payloadHash :smr-generation-operations/isImmutable])
+    (:invariant "Audit entries are immutable once written (isImmutable=true); payloadHash must be a valid SHA-256 hex digest; entries must reference a valid")
+    (:meaning "append-only-ledger"))
+
+  (class :smr-generation-operations/SmrRegulatoryFiling
+    (:extends [:kotoba/Resource])
+    (:implements [:smr-generation-operations/DomainGovernedArtifact])
+    (:primary-key :smr-generation-operations/entityId)
+    (:required [:smr-generation-operations/entityId :smr-generation-operations/filingTimestamp :smr-generation-operations/filingType :smr-generation-operations/regulatoryBody :smr-generation-operations/submissionStatus :smr-generation-operations/deadlineDate])
+    (:invariant "A regulatory filing must originate from a governor decision with outcome 'approve'; submissionStatus cannot transition from 'rejected' back")
+    (:meaning "governed-artifact"))
+
+  (class :smr-generation-operations/SmrOperatorFacility
+    (:extends [:kotoba/Resource])
+    (:implements [:smr-generation-operations/DomainGovernedArtifact])
+    (:primary-key :smr-generation-operations/entityId)
+    (:required [:smr-generation-operations/entityId :smr-generation-operations/facilityName :smr-generation-operations/licenseExpiryDate :smr-generation-operations/reactorCount :smr-generation-operations/isDecommissioning :smr-generation-operations/gridConnectionCapacityMw])
+    (:invariant "A facility must have reactorCount >= 1 and gridConnectionCapacityMw > 0; if isDecommissioning=true, licenseExpiryDate must be in the past.")
+    (:meaning "registry-entity"))
+
+  (class :smr-generation-operations/SmrCompliancePhase
+    (:extends [:kotoba/Resource])
+    (:implements [:smr-generation-operations/DomainGovernedArtifact])
+    (:primary-key :smr-generation-operations/entityId)
+    (:required [:smr-generation-operations/entityId :smr-generation-operations/phaseName :smr-generation-operations/phaseOrder :smr-generation-operations/isTerminal :smr-generation-operations/entryCondition :smr-generation-operations/exitCondition])
+    (:invariant "Phase names must be unique; phaseOrder values must be strictly increasing; at least one terminal phase (isTerminal=true) must exist in the g")
+    (:meaning "pipeline-definition"))
+
+  (relation :smr-generation-operations/advisoryIntakeToGovernorDecision
+    (:from :smr-generation-operations/SmrAdvisoryIntake)
+    (:to :smr-generation-operations/SmrGovernorDecision)
+    (:foreign-key :smr-generation-operations/entityId))
+
+  (relation :smr-generation-operations/governorDecisionToAuditLedgerEntry
+    (:from :smr-generation-operations/SmrGovernorDecision)
+    (:to :smr-generation-operations/SmrAuditLedgerEntry)
+    (:foreign-key :smr-generation-operations/entityId))
+
+  (relation :smr-generation-operations/governorDecisionToRegulatoryFiling
+    (:from :smr-generation-operations/SmrGovernorDecision)
+    (:to :smr-generation-operations/SmrRegulatoryFiling)
+    (:foreign-key :smr-generation-operations/entityId))
+
+  (relation :smr-generation-operations/operatorFacilityToAdvisoryIntake
+    (:from :smr-generation-operations/SmrOperatorFacility)
+    (:to :smr-generation-operations/SmrAdvisoryIntake)
+    (:foreign-key :smr-generation-operations/entityId))
+
+  (relation :smr-generation-operations/compliancePhaseToAuditLedgerEntry
+    (:from :smr-generation-operations/SmrCompliancePhase)
+    (:to :smr-generation-operations/SmrAuditLedgerEntry)
+    (:foreign-key :smr-generation-operations/entityId))
+
+  (action :smr-generation-operations/submit-advisory-intake
+    (:target :smr-generation-operations/SmrAdvisoryIntake)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Creates a new advisory intake record and routes it to the SmrOpsAdvisor pipeline for compliance assessment."))
+
+  (action :smr-generation-operations/render-governor-decision
+    (:target :smr-generation-operations/SmrGovernorDecision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Produces a governor decision record after evaluating an advisory intake, applying SmrOperationsGovernor rules and confidence thresholds."))
+
+  (action :smr-generation-operations/append-audit-ledger-entry
+    (:target :smr-generation-operations/SmrAuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable, hash-verified entry to the append-only audit ledger capturing a pipeline state transition."))
+
+  (action :smr-generation-operations/generate-regulatory-filing
+    (:target :smr-generation-operations/SmrRegulatoryFiling)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Generates a regulatory filing document from a governor-approved decision, populating the filing type, regulatory body, and deadline."))
+
+  (action :smr-generation-operations/register-operator-facility
+    (:target :smr-generation-operations/SmrOperatorFacility)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new SMR generation facility in the operator's compliance scope with license and capacity details."))
+
+  (action :smr-generation-operations/define-compliance-phase
+    (:target :smr-generation-operations/SmrCompliancePhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Defines or updates a named phase in the SmrOpsAdvisor StateGraph pipeline with entry and exit conditions."))
+
+)
